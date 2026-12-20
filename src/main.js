@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TURN, PHASES, TRACKS, P_UNROLL, sample, spinAt, phaseAt, keyPositions } from './timeline.js';
 import { M, MAX_CLONES, P, controlPoints, updatePaths, setCloneCount, pointAt } from './paths.js';
-import { fragmentMesh, buildDay, updateFragments, resetFlow, seek, setInput, setBreak, setColor, currentItem, setCamera } from './fragments.js';
+import { fragmentMesh, fragmentMaterial, buildDay, updateFragments, resetFlow, seek, setInput, setBreak, setColor, currentItem, setCamera } from './fragments.js';
 import { sprayMesh, sprayScale, updateSpray } from './spray.js';
 import { placeholderDay } from './placeholder.js';
 import { listDays, loadDay } from './loader.js';
@@ -194,6 +194,10 @@ function resize() {
   // 세로로 긴 화면에서도 전체가 들어오도록 카메라를 뒤로 뺀다
   const dist = 15 * Math.max(1, Math.pow(1.6 / a, 0.9));
   if (!resize.done) { camera.position.set(TARGET.x, TARGET.y + 0.4, dist); resize.done = true; }
+  // 안개 거리도 카메라 거리에 맞춘다 → 세로로 긴 화면에서 카메라가 멀어져도 흐려지지 않게
+  const k = dist / 15;
+  scene.fog.near = 13 * k; scene.fog.far = 30 * k;
+  for (const m of [fragmentMaterial, sprayMesh.material]) { m.uniforms.uFogNear.value = 13 * k; m.uniforms.uFogFar.value = 30 * k; }
   camera.updateProjectionMatrix();
   // 물보라 점 크기를 화면 해상도에 맞춤 (점 크기는 픽셀 단위라서)
   sprayScale.value = renderer.getDrawingBufferSize(new THREE.Vector2()).y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));

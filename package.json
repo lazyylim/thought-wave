@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --open",
     "build": "vite build",
-    "preview": "vite preview --open"
+    "preview": "vite preview --open",
+    "deploy": "sh scripts/deploy.sh"
   },
   "dependencies": {
     "three": "0.160.0"

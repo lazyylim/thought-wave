@@ -10,7 +10,12 @@
 //
 //  원본 사진(5712×4284, 장당 3MB)을 그대로 보내면 너무 무거워서,
 //  macOS에 기본으로 있는 sips 명령으로 작게 줄인 사본을 만들어 보낸다. (아이폰 HEIC도 JPG로 바뀜)
-//  ※ npm run dev 로 실행할 때만 동작한다.
+//  ※ 위 주소들은 npm run dev 로 실행할 때만 동작한다.
+//
+//  배포(npm run build)할 때는 서버가 없으므로, 같은 내용을 미리 파일로 만들어 dist/days-data/에 넣는다.
+//    days-data/list.json        → 폴더 목록
+//    days-data/d0/day.json      → 그 폴더의 사진·스캔·메모 목록
+//    days-data/d0/p000.jpg …    → 사진 썸네일, 스캔 파일
 // =====================================================================
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
@@ -141,9 +146,45 @@ function readDay(name) {
   };
 }
 
+// ---------- 배포용: 폴더 내용을 미리 파일로 만들기 ----------
+async function writeStaticDays(outDir) {
+  const root = path.join(outDir, 'days-data');
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.mkdirSync(root, { recursive: true });
+  const list = listDays();
+  for (const [k, d] of list.entries()) {
+    const id = 'd' + k, dir = path.join(root, id);
+    fs.mkdirSync(dir, { recursive: true });
+    const day = readDay(d.name);
+    // 사진: 캐시에 있는 썸네일을 쓰고, 없으면 새로 만든다
+    await Promise.all(day.photos.map(async (p, i) => {
+      const src = path.join(DAYS, d.name, p.file);
+      const cached = path.join(CACHE, d.name, p.file + '.jpg');
+      if (!fs.existsSync(cached) || fs.statSync(cached).mtimeMs < fs.statSync(src).mtimeMs) await makeThumb(src, cached);
+      const out = `p${String(i).padStart(3, '0')}.jpg`;
+      fs.copyFileSync(cached, path.join(dir, out));
+      p.url = `days-data/${id}/${out}`;
+    }));
+    day.scans.forEach((sc, i) => {
+      const out = `s${String(i).padStart(3, '0')}${path.extname(sc.file).toLowerCase()}`;
+      fs.copyFileSync(path.join(DAYS, d.name, sc.file), path.join(dir, out));
+      sc.url = `days-data/${id}/${out}`;
+    });
+    fs.writeFileSync(path.join(dir, 'day.json'), JSON.stringify(day));
+    d.json = `days-data/${id}/day.json`;
+  }
+  fs.writeFileSync(path.join(root, 'list.json'), JSON.stringify(list));
+  fs.writeFileSync(path.join(outDir, '.nojekyll'), '');   // GitHub Pages가 파일을 거르지 않게
+  console.log(`  days-data: 폴더 ${list.length}개를 배포용 파일로 만들었어요`);
+}
+
 function daysPlugin() {
+  let outDir = 'dist', building = false;
   return {
     name: 'days-folder',
+    configResolved(cfg) { outDir = path.resolve(cfg.root, cfg.build.outDir); building = cfg.command === 'build'; },
+    // 빌드가 끝나면 dist/에 자료 파일을 만든다
+    async closeBundle() { if (building) await writeStaticDays(outDir); },
     configureServer(server) {
       server.middlewares.use('/days-api', async (req, res) => {
         const url = new URL(req.url, 'http://x');
@@ -178,6 +219,8 @@ function daysPlugin() {
 }
 
 export default defineConfig({
+  // './' = 어느 주소 아래에 올려도(예: lazyylim.github.io/thought-wave/) 파일을 찾을 수 있게 상대 경로로
+  base: './',
   plugins: [daysPlugin()],
   server: { watch: { ignored: ['**/days/**', '**/.cache/**', '**/reference/**'] } },
 });

@@ -11,11 +11,17 @@ import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 
+// 개발할 때(npm run dev)는 로컬 서버에 묻고, 배포본(GitHub Pages)에서는 빌드 때 미리 만든 파일을 읽는다
+const STATIC = import.meta.env.PROD;
+const BASE = import.meta.env.BASE_URL;
+const staticDays = new Map();
 export async function listDays() {
   try {
-    const r = await fetch('/days-api/list');
+    const r = await fetch(STATIC ? BASE + 'days-data/list.json' : '/days-api/list');
     if (!r.ok) return [];
-    return await r.json();
+    const list = await r.json();
+    for (const d of list) if (d.json) staticDays.set(d.name, d.json);
+    return list;
   } catch { return []; }
 }
 
@@ -185,9 +191,10 @@ async function loadScan(url, file) {
 // ---------- 한 폴더 전체 ----------
 // onProgress(불러온 수, 전체 수)
 export async function loadDay(name, onProgress = () => {}) {
-  const r = await fetch('/days-api/day?name=' + encodeURIComponent(name));
+  const r = await fetch(STATIC ? BASE + staticDays.get(name) : '/days-api/day?name=' + encodeURIComponent(name));
   if (!r.ok) throw new Error('폴더를 읽지 못함');
   const day = await r.json();
+  if (STATIC) for (const f of [...day.photos, ...day.scans]) f.url = BASE + f.url;
   const total = day.photos.length + day.scans.length;
   let done = 0;
   const tick = () => onProgress(++done, total);
